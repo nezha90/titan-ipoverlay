@@ -36,7 +36,7 @@ func (l *GetUserStatsChartLogic) GetUserStatsChart(req *types.UserStatsChartReq)
 		return nil, fmt.Errorf("user %s not exist", req.Username)
 	}
 
-	server := l.svcCtx.Pops[popID]
+	server := l.svcCtx.GetPop(popID)
 	if server == nil {
 		return nil, fmt.Errorf("pop %s not exist", popID)
 	}

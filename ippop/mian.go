@@ -4,8 +4,10 @@ import (
 	"flag"
 	"net/http"
 	_ "net/http/pprof"
+
 	"titan-ipoverlay/ippop/config"
 	"titan-ipoverlay/ippop/httpproxy"
+	"titan-ipoverlay/ippop/internal/etcd"
 	rpc "titan-ipoverlay/ippop/rpc/export"
 	"titan-ipoverlay/ippop/socks5"
 	"titan-ipoverlay/ippop/ws"
@@ -97,6 +99,15 @@ func main() {
 	if len(c.HTTPProxy) > 0 {
 		httpProxyServer := httpproxy.NewServer(c.HTTPProxy, c.Redis)
 		group.Add(httpProxyServer)
+	}
+
+	// Register to Etcd
+	if len(c.Etcd.Hosts) > 0 && len(c.Pop.Id) > 0 {
+		etcdService := etcd.NewEtcdRegisterService(c)
+		group.Add(etcdService)
+
+		etcdStatusService := etcd.NewEtcdStatusRegisterService(c, tunMgr)
+		group.Add(etcdStatusService)
 	}
 
 	logx.Infof("Starting ws server at %s:%d", c.WS.Host, c.WS.Port)

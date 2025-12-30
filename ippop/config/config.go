@@ -3,6 +3,7 @@ package config
 import (
 	rpc "titan-ipoverlay/ippop/rpc/export"
 
+	"github.com/zeromicro/go-zero/core/discov"
 	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/core/stores/redis"
 	"github.com/zeromicro/go-zero/rest"
@@ -63,6 +64,17 @@ type Config struct {
 	HTTPProxy string `json:",optional"`
 	//lint:ignore SA5008 go-zero allows "optional" in struct tags
 	Pprof Pprof `json:",optional"`
+
+	Etcd discov.EtcdConf
+
+	Pop struct {
+		Id            string
+		Name          string
+		Area          string
+		CountryCode   string
+		PublicRPCAddr string `json:",optional"`
+		PublicWSAddr  string `json:",optional"`
+	}
 
 	JwtAuth JwtAuth
 	Socks5  Socks5

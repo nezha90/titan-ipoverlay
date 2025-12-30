@@ -646,6 +646,15 @@ type EndpointProvider interface {
 	GetSocks5Addr() (string, error)
 }*/
 
+func (tm *TunnelManager) GetConnectionCount() int {
+	count := 0
+	tm.tunnels.Range(func(key, value interface{}) bool {
+		count++
+		return true
+	})
+	return count
+}
+
 func (tm *TunnelManager) Kick(nodeID string) error {
 	return tm.KickNode(nodeID)
 }

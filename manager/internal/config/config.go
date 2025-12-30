@@ -30,8 +30,12 @@ type Config struct {
 	rest.RestConf
 	Redis   redis.RedisConf
 	JwtAuth JwtAuth
+	Etcd    struct {
+		Endpoints []string
+		KeyPrefix string
+	}
 	// todo: will move to center server
-	Pops        []Pop
+	Pops        []Pop `json:",optional"`
 	DefaultArea string
 	Geo         Geo
 	Whitelist   []string `json:",optional"`

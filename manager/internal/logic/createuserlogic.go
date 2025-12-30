@@ -27,7 +27,7 @@ func NewCreateUserLogic(ctx context.Context, svcCtx *svc.ServiceContext) *Create
 }
 
 func (l *CreateUserLogic) CreateUser(req *types.CreateUserReq) (resp *types.CreateUserResp, err error) {
-	server := l.svcCtx.Pops[req.PopId]
+	server := l.svcCtx.GetPop(req.PopId)
 	if server == nil {
 		return nil, fmt.Errorf("pop %s not found", req.PopId)
 	}

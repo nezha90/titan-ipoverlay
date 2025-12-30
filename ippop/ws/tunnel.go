@@ -210,7 +210,7 @@ func (t *Tunnel) onProxySessionCreateReply(sessionID string, payload []byte) err
 	logx.Debugf("Tunnel.onProxySessionCreateComplete")
 	v, ok := t.proxys.Load(sessionID)
 	if !ok {
-		return fmt.Errorf("Tunnel.onProxySessionCreateReply session not exist", sessionID)
+		return fmt.Errorf("Tunnel.onProxySessionCreateReply session %s not exist", sessionID)
 	}
 
 	proxy := v.(*TCPProxy)

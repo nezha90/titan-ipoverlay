@@ -32,3 +32,15 @@ Socks5:
   ### udp proxy timeout if no data transfer
   ### client udp proxy timeout is 60s
   UDPTimeout: 120
+Etcd:
+  Hosts:
+    - localhost:2379
+  Key: "/titan/pops/"
+Pop:
+  Id: "test-pop-id-001"
+  Name: "TestPop"
+  Area: "Korea"
+  CountryCode: "ko"
+  PublicRPCAddr: "localhost:8080"
+  PublicWSAddr: "localhost:41005"
+

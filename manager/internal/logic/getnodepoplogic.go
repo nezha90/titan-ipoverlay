@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"titan-ipoverlay/ippop/rpc/serverapi"
-	"titan-ipoverlay/manager/internal/config"
 	"titan-ipoverlay/manager/internal/svc"
 	"titan-ipoverlay/manager/internal/types"
 	"titan-ipoverlay/manager/model"
@@ -52,12 +51,12 @@ func NewGetNodePopLogic(ctx context.Context, svcCtx *svc.ServiceContext) *GetNod
 }
 
 func (l *GetNodePopLogic) GetNodePop(req *types.GetNodePopReq) (resp *types.GetNodePopResp, err error) {
-	podConfig, err := l.allocatePop(req)
+	pop, err := l.allocatePop(req)
 	if err != nil {
 		return nil, err
 	}
 
-	server := l.getPodServer(podConfig.Id)
+	server := l.svcCtx.GetPop(pop.PopConfig.Id)
 	if server == nil {
 		return nil, fmt.Errorf("not found pop for node %s", req.NodeId)
 	}
@@ -67,11 +66,11 @@ func (l *GetNodePopLogic) GetNodePop(req *types.GetNodePopReq) (resp *types.GetN
 		return nil, err
 	}
 
-	logx.Debugf("GetNodePop, %s accessPoint %s", req.NodeId, podConfig.WSURL)
-	return &types.GetNodePopResp{ServerURL: podConfig.WSURL, AccessToken: getTokenResp.Token}, nil
+	logx.Debugf("GetNodePop, %s accessPoint %s", req.NodeId, pop.WSURL)
+	return &types.GetNodePopResp{ServerURL: pop.WSURL, AccessToken: getTokenResp.Token}, nil
 }
 
-func (l *GetNodePopLogic) allocatePop(req *types.GetNodePopReq) (*config.Pop, error) {
+func (l *GetNodePopLogic) allocatePop(req *types.GetNodePopReq) (*svc.Pop, error) {
 	ipValue := l.ctx.Value("Remote-IP")
 	ip := ipValue.(string)
 	if len(ip) == 0 {
@@ -84,16 +83,13 @@ func (l *GetNodePopLogic) allocatePop(req *types.GetNodePopReq) (*config.Pop, er
 	}
 
 	if len(popID) > 0 {
-		for _, pop := range l.svcCtx.Config.Pops {
-			if pop.Id == string(popID) {
-				if ip == string(nodeIP) {
-					logx.Debugf("node %s ip %s already exist pop %s", req.NodeId, nodeIP, pop.Id)
-					return &pop, nil
-				}
-
-				logx.Debugf("node %s change ip %s to %s, old pop:%s, will check location info", req.NodeId, string(nodeIP), ip, popID)
-				break
+		pop := l.svcCtx.GetPop(string(popID))
+		if pop != nil {
+			if ip == string(nodeIP) {
+				logx.Debugf("node %s ip %s already exist pop %s", req.NodeId, nodeIP, pop.PopConfig.Id)
+				return pop, nil
 			}
+			logx.Debugf("node %s change ip %s to %s, old pop:%s, will check location info", req.NodeId, string(nodeIP), ip, popID)
 		}
 	}
 
@@ -102,10 +98,10 @@ func (l *GetNodePopLogic) allocatePop(req *types.GetNodePopReq) (*config.Pop, er
 		return nil, fmt.Errorf("getLocalInfo failed:%v", err)
 	}
 
-	popIDs := make([]string, 0, len(l.svcCtx.Config.Pops))
-	for _, pop := range l.svcCtx.Config.Pops {
-		popIDs = append(popIDs, pop.Id)
-
+	allPops := l.svcCtx.GetAllPops()
+	popIDs := make([]string, 0, len(allPops))
+	for _, pop := range allPops {
+		popIDs = append(popIDs, pop.PopConfig.Id)
 	}
 
 	nodeCountMap, err := model.NodeCountOfPops(l.ctx, l.svcCtx.Redis, popIDs)
@@ -113,10 +109,15 @@ func (l *GetNodePopLogic) allocatePop(req *types.GetNodePopReq) (*config.Pop, er
 		return nil, err
 	}
 
-	for _, pop := range l.svcCtx.Config.Pops {
+	// Try same country
+	for _, pop := range allPops {
 		if pop.Area == location.Country {
-			count, ok := nodeCountMap[pop.Id]
+			count, ok := nodeCountMap[pop.PopConfig.Id]
 			if !ok {
+				// If not in redis, assume 0? The original code 'continue's implying skip if no count?
+				// Actually model.NodeCountOfPops probably returns map with 0 if key requested.
+				// But original logic: `if !ok { continue }`.
+				// I'll keep logic.
 				continue
 			}
 
@@ -124,36 +125,28 @@ func (l *GetNodePopLogic) allocatePop(req *types.GetNodePopReq) (*config.Pop, er
 				continue
 			}
 
-			if err := model.SetNodePopIP(l.svcCtx.Redis, req.NodeId, pop.Id, ip); err != nil {
+			if err := model.SetNodePopIP(l.svcCtx.Redis, req.NodeId, pop.PopConfig.Id, ip); err != nil {
 				logx.Errorf("allocatePop SetNodePop error %v", err)
 			}
 
-			logx.Debugf("new node %s location %v, allocate pop:%s", req.NodeId, location, pop.Id)
-			return &pop, nil
+			logx.Debugf("new node %s location %v, allocate pop:%s", req.NodeId, location, pop.PopConfig.Id)
+			return pop, nil
 		}
 	}
 
-	for _, pop := range l.svcCtx.Config.Pops {
+	// Try default area
+	for _, pop := range allPops {
 		if pop.Area == l.svcCtx.Config.DefaultArea {
-			if err := model.SetNodePopIP(l.svcCtx.Redis, req.NodeId, pop.Id, ip); err != nil {
+			if err := model.SetNodePopIP(l.svcCtx.Redis, req.NodeId, pop.PopConfig.Id, ip); err != nil {
 				logx.Errorf("allocatePop SetNodePop error %v", err)
 			}
 
-			logx.Debugf("new node %s location %v not exit, allocate default area %v, allocate pop:%s", req.NodeId, location, l.svcCtx.Config.DefaultArea, pop.Id)
-			return &pop, nil
+			logx.Debugf("new node %s location %v not exit, allocate default area %v, allocate pop:%s", req.NodeId, location, l.svcCtx.Config.DefaultArea, pop.PopConfig.Id)
+			return pop, nil
 		}
 	}
 
 	return nil, fmt.Errorf("no pop found for %s, location:%v", req.NodeId, location)
-}
-
-func (l *GetNodePopLogic) getPodServer(id string) *svc.Pop {
-	for podID, pop := range l.svcCtx.Pops {
-		if podID == id {
-			return pop
-		}
-	}
-	return nil
 }
 
 func (l *GetNodePopLogic) getLocalInfo(ip string) (*Location, error) {
