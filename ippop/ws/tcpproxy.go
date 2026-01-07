@@ -47,8 +47,11 @@ func (proxy *TCPProxy) proxyConn() error {
 	conn := proxy.conn
 	defer conn.Close()
 
-	// netConn := conn.NetConn()
-	buf := make([]byte, 4096)
+	// 从 buffer 池获取 buffer
+	bufPtr := GetSmallBuffer()
+	defer PutSmallBuffer(bufPtr)
+	buf := *bufPtr
+
 	for {
 		n, err := conn.Read(buf)
 		if err != nil {
@@ -60,6 +63,11 @@ func (proxy *TCPProxy) proxyConn() error {
 		}
 
 		proxy.tunnel.tunMgr.traffic(proxy.userName, int64(n))
-		proxy.tunnel.onProxyDataFromProxy(proxy.id, buf[:n])
+
+		// 重要：需要复制数据，因为 buf 会被复用
+		// onProxyDataFromProxy 会异步处理数据
+		dataCopy := make([]byte, n)
+		copy(dataCopy, buf[:n])
+		proxy.tunnel.onProxyDataFromProxy(proxy.id, dataCopy)
 	}
 }

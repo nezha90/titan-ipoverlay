@@ -177,7 +177,10 @@ func (t *Tunnel) serve() {
 func (t *Tunnel) onMessage(data []byte) error {
 	logx.Debugf("Tunnel.onMessage")
 
-	msg := &pb.Message{}
+	// 从对象池获取 Message
+	msg := GetMessage()
+	defer PutMessage(msg)
+
 	err := proto.Unmarshal(data, msg)
 	if err != nil {
 		return err
@@ -245,7 +248,11 @@ func (t *Tunnel) onProxySessionDataFromTunnel(sessionID string, data []byte) err
 
 func (t *Tunnel) onProxyTCPConnClose(sessionID string) {
 	logx.Debugf("Tunnel.onProxyTCPConnClose, session id: %s", sessionID)
-	msg := &pb.Message{}
+
+	// 从对象池获取 Message
+	msg := GetMessage()
+	defer PutMessage(msg)
+
 	msg.Type = pb.MessageType_PROXY_SESSION_CLOSE
 	msg.SessionId = sessionID
 	msg.Payload = nil
@@ -264,7 +271,10 @@ func (t *Tunnel) onProxyTCPConnClose(sessionID string) {
 func (t *Tunnel) onProxyDataFromProxy(sessionID string, data []byte) {
 	logx.Debugf("Tunnel.onProxyDataFromProxy, data len: %d", len(data))
 
-	msg := &pb.Message{}
+	// 从对象池获取 Message
+	msg := GetMessage()
+	defer PutMessage(msg)
+
 	msg.Type = pb.MessageType_PROXY_SESSION_DATA
 	msg.SessionId = sessionID
 	msg.Payload = data
@@ -290,7 +300,14 @@ func (t *Tunnel) acceptSocks5TCPConn(conn net.Conn, targetInfo *socks5.SocksTarg
 	sessionID := uuid.NewString()
 
 	addr := fmt.Sprintf("%s:%d", targetInfo.DomainName, targetInfo.Port)
-	err := t.onClientCreateByDomain(&pb.DestAddr{Addr: addr}, sessionID)
+
+	// 从对象池获取 DestAddr
+	destAddr := GetDestAddr()
+	destAddr.Addr = addr
+
+	err := t.onClientCreateByDomain(destAddr, sessionID)
+	PutDestAddr(destAddr) // 使用完后归还
+
 	if err != nil {
 		return fmt.Errorf("Tunnel.acceptSocks5TCPConn client create by Domain failed, addr:%s, err:%v", addr, err)
 	}
@@ -318,7 +335,10 @@ func (t *Tunnel) onClientCreateByDomain(dest *pb.DestAddr, sessionID string) err
 		return err
 	}
 
-	msg := &pb.Message{}
+	// 从对象池获取 Message
+	msg := GetMessage()
+	defer PutMessage(msg)
+
 	msg.Type = pb.MessageType_PROXY_SESSION_CREATE
 	msg.SessionId = sessionID
 	msg.Payload = buf
@@ -330,6 +350,7 @@ func (t *Tunnel) onClientCreateByDomain(dest *pb.DestAddr, sessionID string) err
 	if err != nil {
 		return err
 	}
+	defer PutCreateSessionReply(reply) // 使用完后归还
 
 	if !reply.Success {
 		return fmt.Errorf(reply.ErrMsg)
@@ -357,9 +378,13 @@ func (t *Tunnel) requestCreateProxySession(ctx context.Context, in *pb.Message) 
 	for {
 		select {
 		case data := <-ch:
-			out := &pb.CreateSessionReply{}
+			// 从对象池获取 CreateSessionReply
+			out := GetCreateSessionReply()
+			// 注意：这里不能 defer PutCreateSessionReply，因为要返回给调用者
+			// 调用者需要负责归还对象
 			err = proto.Unmarshal(data, out)
 			if err != nil {
+				PutCreateSessionReply(out)
 				return nil, fmt.Errorf("can not unmarshal replay:%s", err.Error())
 			}
 			return out, nil
